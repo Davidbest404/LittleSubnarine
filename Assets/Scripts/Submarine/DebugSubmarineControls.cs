@@ -40,8 +40,6 @@ public class DebugSubmarineControls : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.Y))
             _sub.Surface();
-        if (Input.GetKeyDown(KeyCode.H))
-            _sub.DiveToPeriscope();
 
         if (Input.GetKeyDown(KeyCode.T))
             _sub.ForceTeleport(_sub.transform.position + _sub.transform.forward * teleportDistance);

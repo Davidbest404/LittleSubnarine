@@ -68,7 +68,6 @@ public class SubmarineController : MonoBehaviour
     public void SetTargetDepth(float meters) => _targetDepth = Mathf.Clamp(meters, minDepth, maxDepth);
 
     public void Surface() => _targetDepth = 0f;
-    public void DiveToPeriscope() => _targetDepth = 15f;
 
     public void ForceTeleport(Vector3 newPosition) => transform.position = newPosition;
 
