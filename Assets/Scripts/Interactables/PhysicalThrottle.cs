@@ -1,61 +1,100 @@
 using UnityEngine;
 
 /// <summary>
-/// Рычаг с N позициями. E — следующая позиция (по кругу).
-/// Визуал: дочерний объект leverHandle вращается по оси X.
-/// Вызывает SubmarineController.SetTargetSpeed.
+/// Физический рычаг хода. Удержание E — управление, A/D — изменение скорости.
+/// Визуал вращается вокруг выбранной оси модели, ОТНОСИТЕЛЬНО исходного
+/// поворота (исходный наклон рычага не затирается).
+/// После отпускания E значение сохраняется.
 /// </summary>
 public class PhysicalThrottle : MonoBehaviour, IInteractable
 {
-    public enum ThrottleMode { Speed, Depth }
+    [Header("Ссылки")]
+    [SerializeField] private Transform leverVisual;
+    [SerializeField] private SubmarineController sub;
 
-    [Header("Что управляет")]
-    [SerializeField] private ThrottleMode mode = ThrottleMode.Speed;
-    [SerializeField] private string label = "Рычаг хода";
+    [Header("Ось вращения визуала (в локальном пространстве модели)")]
+    [Tooltip("Для вертикального Capsule (ось Y), качающегося вперёд-назад, " +
+             "правильная ось — X.")]
+    [SerializeField] private LocalRotationAxis rotationAxis = LocalRotationAxis.X;
 
-    [Header("Позиции")]
-    [SerializeField] private int positions = 5;
-    [Tooltip("Для режима Speed — максимальная скорость в узлах.")]
-    [SerializeField] private float maxSpeedKnots = 12f;
-    [Tooltip("Для режима Depth — максимальная глубина в метрах.")]
-    [SerializeField] private float maxDepthMeters = 200f;
+    [Tooltip("Направление наклона. Если рычаг уходит вверх при увеличении хода — поставьте -1.")]
+    [SerializeField] private float rotationSign = 1f;
 
-    [Header("Визуал")]
-    [SerializeField] private Transform leverHandle;
-    [SerializeField] private float leverAngleRange = 90f;
+    [Header("Настройки")]
+    [SerializeField] private float changeSpeedKnotsPerSec = 2f;
+    [SerializeField] private float maxLeverAngle = 45f;
 
-    private int _currentPos;
+    private bool _isHeld;
+    private float _targetSpeed;
+    private Quaternion _initialLocalRotation;
 
-    public string GetInteractionText() => $"{label}: {_currentPos}/{positions - 1}";
+    private void Awake()
+    {
+        if (leverVisual != null)
+            _initialLocalRotation = leverVisual.localRotation;
+    }
+
+    public string GetInteractionText()
+    {
+        if (!_isHeld) return "Взять рычаг хода";
+        float display = sub != null ? _targetSpeed : 0f;
+        float max = sub != null ? sub.MaxSpeedKnots : 12f;
+        return $"Ход: A/D ({display:F1}/{max:F0} уз)";
+    }
 
     public void OnHoverEnter() { }
     public void OnHoverExit() { }
 
-    public void Interact(GameObject interactor)
+    public void OnInteractStart(GameObject interactor)
     {
-        _currentPos = (_currentPos + 1) % positions;
-        Apply();
+        if (sub == null) sub = SubmarineController.Instance;
+        _isHeld = true;
+        _targetSpeed = sub != null ? sub.SpeedKnots : 0f;
+        CursorManager.Instance?.SetCaptured(true);
+
+        var pc = interactor.GetComponent<PlayerController>() ?? FindFirstObjectByType<PlayerController>();
+        if (pc != null) pc.CanMove = false;
     }
 
-    private void Apply()
+    public void OnInteractHold(GameObject interactor, float deltaTime)
     {
-        float t = (float)_currentPos / (positions - 1);
-        var sub = SubmarineController.Instance;
-        if (sub != null)
-        {
-            if (mode == ThrottleMode.Speed) sub.SetTargetSpeed(t * maxSpeedKnots);
-            else sub.SetTargetDepth(t * maxDepthMeters);
-        }
-        if (leverHandle != null)
-        {
-            float angle = Mathf.Lerp(-leverAngleRange * 0.5f, leverAngleRange * 0.5f, t);
-            leverHandle.localRotation = Quaternion.Euler(angle, 0f, 0f);
-        }
+        if (!_isHeld || sub == null) return;
+
+        float input = 0f;
+        if (Input.GetKey(KeyCode.A)) input -= 1f;
+        if (Input.GetKey(KeyCode.D)) input += 1f;
+
+        _targetSpeed = Mathf.Clamp(
+            _targetSpeed + input * changeSpeedKnotsPerSec * deltaTime,
+            0f, sub.MaxSpeedKnots);
+        sub.SetTargetSpeed(_targetSpeed);
+
+        UpdateVisual();
     }
 
-    public void DebugSetPosition(int pos)
+    public void OnInteractEnd(GameObject interactor)
     {
-        _currentPos = Mathf.Clamp(pos, 0, positions - 1);
-        Apply();
+        _isHeld = false;
+        var pc = FindFirstObjectByType<PlayerController>();
+        if (pc != null) pc.CanMove = true;
+    }
+
+    private void UpdateVisual()
+    {
+        if (leverVisual == null || sub == null || sub.MaxSpeedKnots <= 0f) return;
+
+        float t = _targetSpeed / sub.MaxSpeedKnots;
+        // Наклон вперёд — отрицательный угол вокруг выбранной оси
+        float signed = -maxLeverAngle * t * rotationSign;
+
+        Quaternion delta = rotationAxis switch
+        {
+            LocalRotationAxis.X => Quaternion.Euler(signed, 0f, 0f),
+            LocalRotationAxis.Y => Quaternion.Euler(0f, signed, 0f),
+            LocalRotationAxis.Z => Quaternion.Euler(0f, 0f, signed),
+            _ => Quaternion.identity
+        };
+
+        leverVisual.localRotation = _initialLocalRotation * delta;
     }
 }

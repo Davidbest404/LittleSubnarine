@@ -1,67 +1,82 @@
 using UnityEngine;
+using TMPro;
 
 /// <summary>
-/// Raycast из камеры. Находит IInteractable в радиусе, показывает подсказку через TMP_Text в мире.
-/// E — взаимодействовать.
+/// Raycast из камеры, поиск IInteractable, обработка E с удержанием.
+/// При нажатии E — OnInteractStart. Пока E зажат — OnInteractHold + подсказка обновляется.
+/// При отпускании — OnInteractEnd.
+/// Пока E зажат, объект фиксирован: игрок может отвести прицел, но взаимодействие
+/// продолжается с тем же объектом до отпускания E.
 /// </summary>
 public class PlayerInteraction : MonoBehaviour
 {
+    [Header("Ссылки")]
     [SerializeField] private Camera playerCamera;
+    [SerializeField] private TextMeshProUGUI promptText;
+
+    [Header("Настройки")]
     [SerializeField] private float interactRange = 3f;
     [SerializeField] private LayerMask interactableMask = ~0;
-    [SerializeField] private TMPro.TextMeshProUGUI promptText;
 
     private IInteractable _current;
-
-    private void Awake()
-    {
-        if (playerCamera == null) playerCamera = GetComponentInChildren<Camera>();
-    }
+    private bool _isHolding;
 
     private void Update()
     {
         if (playerCamera == null) return;
 
-        // Если курсор отпущен — не показываем подсказки и не перехватываем E
+        // Обработка удержания — независимо от того, куда смотрит игрок
+        if (_isHolding)
+        {
+            if (_current != null)
+            {
+                _current.OnInteractHold(gameObject, Time.deltaTime);
+                if (promptText != null) promptText.text = _current.GetInteractionText();
+            }
+
+            if (Input.GetKeyUp(KeyCode.E))
+            {
+                _current?.OnInteractEnd(gameObject);
+                _isHolding = false;
+            }
+            return;
+        }
+
+        // Если курсор отпущен — очищаем подсказку, не ищем интерактив
         if (CursorManager.Instance != null && !CursorManager.Instance.IsCaptured)
         {
             ClearCurrent();
             return;
         }
 
+        // Обычный поиск под прицелом
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-        if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableMask,
-                            QueryTriggerInteraction.Collide))
-        {
-            var interactable = hit.collider.GetComponentInParent<IInteractable>();
-            if (interactable != _current)
-            {
-                _current?.OnHoverExit();
-                _current = interactable;
-                _current?.OnHoverEnter();
-                UpdatePrompt();
-            }
+        IInteractable found = null;
+        if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableMask))
+            found = hit.collider.GetComponentInParent<IInteractable>();
 
-            if (_current != null && Input.GetKeyDown(KeyCode.E))
-                _current.Interact(gameObject);
-        }
-        else
+        if (found != _current)
         {
-            ClearCurrent();
+            _current?.OnHoverExit();
+            _current = found;
+            _current?.OnHoverEnter();
+            if (promptText != null)
+                promptText.text = _current != null ? $"[E] {_current.GetInteractionText()}" : string.Empty;
+        }
+
+        // Нажатие E — старт взаимодействия
+        if (_current != null && Input.GetKeyDown(KeyCode.E))
+        {
+            _current.OnInteractStart(gameObject);
+            _isHolding = true;
+            if (promptText != null) promptText.text = _current.GetInteractionText();
         }
     }
 
     private void ClearCurrent()
     {
-        if (_current == null) return;
-        _current.OnHoverExit();
+        if (_current != null) _current.OnHoverExit();
         _current = null;
-        UpdatePrompt();
-    }
-
-    private void UpdatePrompt()
-    {
-        if (promptText == null) return;
-        promptText.text = _current != null ? $"[E] {_current.GetInteractionText()}" : string.Empty;
+        if (promptText != null) promptText.text = string.Empty;
     }
 }

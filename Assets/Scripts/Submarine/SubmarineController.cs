@@ -36,6 +36,7 @@ public class SubmarineController : MonoBehaviour
     public float DepthMeters => depthMeters;
     public bool IsSurfaced => depthMeters <= surfaceThreshold;
     public float MaxSpeedKnots => maxSpeedKnots;
+    public float MaxDepthMeters => maxDepth;
 
     private void Awake()
     {

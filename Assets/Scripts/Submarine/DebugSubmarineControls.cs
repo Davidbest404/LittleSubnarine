@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// ¬–≈ћ≈ЌЌџ≈ клавиши дл€ управлени€ подлодкой в этапе 3.
 /// ¬ этапе 5 удалить Ч управление будет через физические рычаги.
-/// I/K Ч скорость, J/L Ч курс, U/O Ч глубина, Y Ч всплыть, H Ч перископна€, T Ч телепорт вперЄд.
+/// I/K Ч скорость, J/L Ч курс, U/O Ч глубина, Y Ч всплыть, T Ч телепорт вперЄд.
 /// </summary>
 [RequireComponent(typeof(SubmarineController))]
 public class DebugSubmarineControls : MonoBehaviour
