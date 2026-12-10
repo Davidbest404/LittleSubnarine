@@ -59,33 +59,29 @@ public class MapGenerator : MonoBehaviour
 
     private void GeneratePorts()
     {
-        for (int i = 0; i < portCount; i++)
+        if (_border == null || _border.Length < 2) return;
+
+        int attempts = 0;
+        while (_ports.Count < portCount && attempts < portCount * 50)
         {
-            for (int attempt = 0; attempt < 30; attempt++)
-            {
-                float angle = Random.value * Mathf.PI * 2f;
-                float dist = Random.Range(mapRadiusMeters * 0.3f, mapRadiusMeters * 0.7f);
-                Vector3 pos = new Vector3(
-                    Mathf.Sin(angle) * dist,
-                    0f,
-                    Mathf.Cos(angle) * dist);
+            attempts++;
+            int idx = Random.Range(0, _border.Length);
+            Vector3 pos = _border[idx];
 
-                if (!IsInside(pos)) continue;
-                if (_ports.Exists(p => Vector3.Distance(p, pos) < mapRadiusMeters * portMinDistanceFactor))
-                    continue;
+            Vector3 inward = (Vector3.zero - pos).normalized * 100f;
+            pos += inward;
 
-                _ports.Add(pos);
+            if (_ports.Exists(p => Vector3.Distance(p, pos) < mapRadiusMeters * portMinDistanceFactor))
+                continue;
 
-                // Создаём GameObject с PortZone для этого порта
-                var go = new GameObject($"PortZone_{i}");
-                go.transform.position = pos;
-                go.transform.SetParent(transform);
-                var zone = go.AddComponent<PortZone>();
-                zone.Initialize(portRadiusMeters);
-                _portZones.Add(go);
+            _ports.Add(pos);
 
-                break;
-            }
+            var go = new GameObject($"PortZone_{_ports.Count - 1}");
+            go.transform.position = pos;
+            go.transform.SetParent(transform);
+            var zone = go.AddComponent<PortZone>();
+            zone.Initialize(portRadiusMeters);
+            _portZones.Add(go);
         }
         Debug.Log($"[MapGenerator] Портов: {_ports.Count}");
     }

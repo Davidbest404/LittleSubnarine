@@ -54,7 +54,7 @@ public class UnderwaterCurrentField : MonoBehaviour
         Debug.Log($"[Currents] Вихрей: {vortexCount}");
     }
 
-    public Vector3 GetCurrentAt(Vector3 worldPos)
+    public Vector3 GetCurrentAt(Vector3 worldPos, float depth)
     {
         Vector3 current = new Vector3(globalDirection.x, 0f, globalDirection.y).normalized * globalSpeedMs;
 
@@ -70,14 +70,9 @@ public class UnderwaterCurrentField : MonoBehaviour
             current += tangent * _vortexStrengths[i] * maxCurrentSpeedMs * falloff;
         }
 
-        // Чем глубже — тем слабее течение
-        if (SubmarineController.Instance != null)
-        {
-            float depth = SubmarineController.Instance.DepthMeters;
-            float depthFactor = Mathf.Lerp(surfaceBoostFactor, depthDampingFactor,
-                Mathf.Clamp01(depth / maxDepthForDamping));
-            current *= depthFactor;
-        }
+        float depthFactor = Mathf.Lerp(surfaceBoostFactor, depthDampingFactor,
+            Mathf.Clamp01(depth / maxDepthForDamping));
+        current *= depthFactor;
 
         return current;
     }

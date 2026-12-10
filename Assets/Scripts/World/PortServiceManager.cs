@@ -1,10 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-/// Обслуживание в порту: дизель, ремонт, снабжение.
-/// Все три работы идут параллельно. Каждая занимает своё количество игровых часов.
-/// Игрок может спать, чтобы ускорить процесс.
-/// </summary>
 public class PortServiceManager : MonoBehaviour
 {
     public static PortServiceManager Instance { get; private set; }
@@ -25,25 +20,30 @@ public class PortServiceManager : MonoBehaviour
     private float _serviceStartGameTime;
     private bool _active;
     private float _debugTimer;
+    private bool _refueled;
+    private bool _repaired;
+    private bool _resupplied;
+
+    private SubmarineResources _resources;
 
     public bool IsActive => _active;
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
+        _resources = FindFirstObjectByType<SubmarineResources>();
     }
 
     public void StartService()
     {
         if (_active) return;
         _active = true;
+        _refueled = false;
+        _repaired = false;
+        _resupplied = false;
         _serviceStartGameTime = Time.time;
-        Debug.Log("[Port] Обслуживание начато. Дизель 2ч, ремонт 4ч, снабжение 1ч (игровых).");
+        Debug.Log("[Port] Обслуживание начато.");
     }
 
     private void Update()
@@ -51,24 +51,20 @@ public class PortServiceManager : MonoBehaviour
         if (!_active) return;
 
         float realSecPerHour = PlayerStats.Instance != null
-            ? PlayerStats.Instance.RealSecondsPerGameHour
-            : 900f;
+            ? PlayerStats.Instance.RealSecondsPerGameHour : 900f;
 
         float elapsedRealSeconds = Time.time - _serviceStartGameTime;
         float gameHoursElapsed = elapsedRealSeconds / realSecPerHour;
 
-        var res = FindFirstObjectByType<SubmarineResources>();
         var hp = PlayerHealth.Instance;
 
-        // Заправка — один раз при достижении порога
         if (gameHoursElapsed >= refuelDurationHours && !_refueled)
         {
             _refueled = true;
-            if (res != null) res.RefuelDiesel(refuelPercent);
+            if (_resources != null) _resources.RefuelDiesel(refuelPercent);
             Debug.Log("[Port] Дизель заправлен.");
         }
 
-        // Ремонт — тоже один раз
         if (gameHoursElapsed >= repairDurationHours && !_repaired)
         {
             _repaired = true;
@@ -80,7 +76,6 @@ public class PortServiceManager : MonoBehaviour
             Debug.Log("[Port] Ремонт завершён.");
         }
 
-        // Снабжение — один раз
         if (gameHoursElapsed >= resupplyDurationHours && !_resupplied)
         {
             _resupplied = true;
@@ -91,9 +86,6 @@ public class PortServiceManager : MonoBehaviour
         if (gameHoursElapsed >= totalHours)
         {
             _active = false;
-            _refueled = false;
-            _repaired = false;
-            _resupplied = false;
             Debug.Log("[Port] Обслуживание завершено.");
         }
 
@@ -107,8 +99,4 @@ public class PortServiceManager : MonoBehaviour
             }
         }
     }
-
-    private bool _refueled;
-    private bool _repaired;
-    private bool _resupplied;
 }

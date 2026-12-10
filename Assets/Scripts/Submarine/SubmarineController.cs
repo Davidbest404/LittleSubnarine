@@ -1,10 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-///  онтроллер подлодки: курс, скорость, глубина.
-/// √лубина = -transform.position.y (Y = 0 Ч поверхность, Y = -200 Ч предел).
-/// ќтладочные клавиши дл€ этапа 3 Ч в DebugSubmarineControls.
-/// </summary>
 public class SubmarineController : MonoBehaviour
 {
     public static SubmarineController Instance { get; private set; }
@@ -59,7 +54,12 @@ public class SubmarineController : MonoBehaviour
         transform.rotation = Quaternion.Euler(0f, headingDegrees, 0f);
 
         float speedMs = speedKnots * 0.514444f;
-        Vector3 next = transform.position + transform.forward * speedMs * dt;
+
+        Vector3 current = Vector3.zero;
+        if (UnderwaterCurrentField.Instance != null)
+            current = UnderwaterCurrentField.Instance.GetCurrentAt(transform.position, depthMeters);
+
+        Vector3 next = transform.position + (transform.forward * speedMs + current) * dt;
         next.y = -depthMeters;
         transform.position = next;
     }
@@ -69,6 +69,8 @@ public class SubmarineController : MonoBehaviour
     public void SetTargetDepth(float meters) => _targetDepth = Mathf.Clamp(meters, minDepth, maxDepth);
 
     public void Surface() => _targetDepth = 0f;
+
+    public void ApplyExternalOffset(Vector3 worldOffset) => transform.position += worldOffset;
 
     public void ForceTeleport(Vector3 newPosition) => transform.position = newPosition;
 

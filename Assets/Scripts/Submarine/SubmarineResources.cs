@@ -94,7 +94,8 @@ public class SubmarineResources : MonoBehaviour
     {
         if (UnderwaterCurrentField.Instance == null || _sub == null) return 1f;
 
-        Vector3 current = UnderwaterCurrentField.Instance.GetCurrentAt(_sub.transform.position);
+        Vector3 current = UnderwaterCurrentField.Instance.GetCurrentAt(
+            _sub.transform.position, _sub.DepthMeters);
         if (current.sqrMagnitude < 0.0001f) return 1f;
 
         float dot = Vector3.Dot(_sub.transform.forward, current.normalized);
