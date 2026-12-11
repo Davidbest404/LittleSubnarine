@@ -1,16 +1,7 @@
 using UnityEngine;
 
-public enum ShipType
-{
-    Civilian,
-    Military,
-    Pirate
-}
+public enum ShipType { Civilian, Military, Pirate }
 
-/// <summary>
-/// Данные корабля. Не MonoBehaviour — просто класс в списке у ConvoySpawner.
-/// Двигается по прямой к точке назначения.
-/// </summary>
 [System.Serializable]
 public class ShipData
 {
@@ -22,11 +13,14 @@ public class ShipData
     public float Health = 100f;
     public bool IsSunk;
     public bool Departed;
+    public bool ScoreProcessed;
 
-    /// <summary>Активен, пока не потоплен и не ушёл с карты.</summary>
-    public bool IsActive => !IsSunk && !Departed;
+    public ShipDocument Document;
+    public bool FollowsRoute;
 
     private Vector3 _destination;
+
+    public bool IsActive => !IsSunk && !Departed;
 
     public void SetDestination(Vector3 dest) => _destination = dest;
 
@@ -34,20 +28,27 @@ public class ShipData
     {
         if (!IsActive) return;
 
-        float speedMs = SpeedKnots * 0.514444f; // узел -> м/с
+        if (!FollowsRoute && Random.value < 0.01f)
+        {
+            // Пират — раз в ~1.5 сек меняет направление случайным образом
+            Vector2 dir = Random.insideUnitCircle.normalized;
+            _destination = WorldPosition + new Vector3(dir.x, 0f, dir.y) * 500f;
+        }
+
+        float speedMs = SpeedKnots * 0.514444f;
         Vector3 toDest = _destination - WorldPosition;
         toDest.y = 0f;
 
         if (toDest.magnitude < 10f)
         {
-            Departed = true;
+            if (FollowsRoute) { Departed = true; return; }
             return;
         }
 
-        Vector3 dir = toDest.normalized;
-        WorldPosition += dir * speedMs * deltaTime;
+        Vector3 dir2 = toDest.normalized;
+        WorldPosition += dir2 * speedMs * deltaTime;
 
-        CourseDegrees = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        CourseDegrees = Mathf.Atan2(dir2.x, dir2.z) * Mathf.Rad2Deg;
         if (CourseDegrees < 0f) CourseDegrees += 360f;
     }
 }

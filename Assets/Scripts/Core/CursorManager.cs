@@ -39,16 +39,18 @@ public class CursorManager : MonoBehaviour
 
     private void Update()
     {
-        // ESC Ч только отпускает. ≈сли уже отпущен Ч ничего не делает.
         if (releaseOnEscape && Input.GetKeyDown(KeyCode.Escape))
         {
             if (_isCaptured) Release();
             return;
         }
 
-        //  лик при отпущенном курсоре Ч захватить.
         if (recaptureOnClick && !_isCaptured && Input.GetMouseButtonDown(0))
         {
+            // ≈сли клик попал на UI Ч не захватываем
+            if (UnityEngine.EventSystems.EventSystem.current != null &&
+                UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+                return;
             Capture();
         }
     }

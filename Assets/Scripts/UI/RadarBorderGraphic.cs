@@ -1,39 +1,31 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Рисует границу карты на радаре.
-/// Требует, чтобы этот объект был дочерним к RadarPanel и имел тот же размер.
-/// </summary>
 [RequireComponent(typeof(CanvasRenderer))]
 public class RadarBorderGraphic : MaskableGraphic
 {
     [SerializeField] private float lineThickness = 2f;
     [SerializeField] private Color borderColor = new Color(0.2f, 1f, 0.2f, 0.35f);
+    [SerializeField] private float redrawInterval = 0.1f;
 
     private MapGenerator _map;
     private SubmarineController _sub;
-
-    protected override void Awake()
-    {
-        base.Awake();
-        _map = MapGenerator.Instance;
-        _sub = SubmarineController.Instance;
-    }
-
     private float _redrawTimer;
 
     private void Update()
     {
         _redrawTimer -= Time.deltaTime;
         if (_redrawTimer > 0f) return;
-        _redrawTimer = 0.1f;
+        _redrawTimer = redrawInterval;
         SetVerticesDirty();
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
+
+        if (_map == null) _map = MapGenerator.Instance;
+        if (_sub == null) _sub = SubmarineController.Instance;
         if (_map == null || _sub == null) return;
 
         var border = _map.BorderPoints;
@@ -43,10 +35,7 @@ public class RadarBorderGraphic : MaskableGraphic
         float radiusPixels = Mathf.Min(rect.width, rect.height) * 0.5f;
         Vector2 center = rect.center;
 
-        float range = _sub.DepthMeters <= 1f
-            ? 10000f
-            : 1500f;
-
+        float range = _sub.DepthMeters <= 1f ? 10000f : 1500f;
         Vector3 subPos = _sub.transform.position;
         float subHeading = _sub.HeadingDegrees;
 
@@ -57,7 +46,6 @@ public class RadarBorderGraphic : MaskableGraphic
 
             if (!TryWorldToRadar(aWorld, subPos, subHeading, range, radiusPixels, out Vector2 a)) continue;
             if (!TryWorldToRadar(bWorld, subPos, subHeading, range, radiusPixels, out Vector2 b)) continue;
-
             if (!ClipSegmentToCircle(a, b, radiusPixels, out Vector2 ca, out Vector2 cb)) continue;
 
             AddLineSegment(vh, ca + center, cb + center, lineThickness, borderColor);
@@ -99,7 +87,6 @@ public class RadarBorderGraphic : MaskableGraphic
         float sqrtDisc = Mathf.Sqrt(disc);
         float t1 = (-B - sqrtDisc) / (2f * A);
         float t2 = (-B + sqrtDisc) / (2f * A);
-
         float tMin = Mathf.Max(0f, Mathf.Min(t1, t2));
         float tMax = Mathf.Min(1f, Mathf.Max(t1, t2));
         if (tMin > tMax) return false;

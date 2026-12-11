@@ -96,32 +96,44 @@ public class ConvoySpawner : MonoBehaviour
 
         int shipCount = Random.Range(shipCountRange.x, shipCountRange.y + 1);
 
+        // Распределяем типы: ~50% гражданские, ~30% военные, ~20% пираты
+        float r = Random.value;
+        ShipType convoyType = r < 0.5f ? ShipType.Civilian
+                            : r < 0.8f ? ShipType.Military
+                            : ShipType.Pirate;
+
         var convoy = new Convoy();
+
         for (int i = 0; i < shipCount; i++)
         {
-            ShipType type = (ShipType)Random.Range(0, 3);
             float speed = Random.Range(speedRangeKnots.x, speedRangeKnots.y);
-
             Vector3 spread = Random.insideUnitSphere * shipFormationSpread;
             spread.y = 0f;
 
+            int id = Random.Range(1000, 9999);
+
             var ship = new ShipData
             {
-                Id = Random.Range(1000, 9999),
-                Type = type,
+                Id = id,
+                Type = convoyType,
                 SpeedKnots = speed,
-                CourseDegrees = 0f,
                 WorldPosition = startPos + spread,
-                Health = 100f,
-                IsSunk = false,
-                Departed = false
+                FollowsRoute = convoyType != ShipType.Pirate
             };
-            ship.SetDestination(destPos + spread);
+
+            ship.Document = ShipDocumentGenerator.Generate(
+                id, convoyType, 0f, speed, 1945);
+
+            if (ship.FollowsRoute)
+                ship.SetDestination(destPos + spread);
+            else
+                ship.SetDestination(ship.WorldPosition + Random.insideUnitSphere * 1000f);
+
             convoy.Ships.Add(ship);
         }
 
         _convoys.Add(convoy);
-        Debug.Log($"[ConvoySpawner] Конвой из {shipCount} кораблей: {startPos} -> {destPos}");
+        Debug.Log($"[ConvoySpawner] {convoyType}, {shipCount} кор.");
     }
 
     private void OnDrawGizmos()

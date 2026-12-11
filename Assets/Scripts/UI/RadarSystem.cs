@@ -1,4 +1,5 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 public class RadarSystem : MonoBehaviour
@@ -12,24 +13,24 @@ public class RadarSystem : MonoBehaviour
     [SerializeField] private int poolSize = 64;
     [SerializeField] private float edgePaddingPixels = 12f;
 
-    [Header("���������")]
+    [Header("Дальность")]
     [SerializeField] private float surfaceRangeMeters = 10000f;
     [SerializeField] private float underwaterRangeMeters = 1500f;
     [SerializeField] private float surfaceDepthThreshold = 1f;
 
-    [Header("��������")]
+    [Header("Развёртка")]
     [SerializeField] private float sweepSpeedDegPerSec = 60f;
     [SerializeField] private float tailAngleDeg = 90f;
 
-    [Header("���������� ���������")]
+    [Header("Обновление контактов")]
     [SerializeField] private float contactsUpdateInterval = 0.1f;
 
-    [Header("������ ������")]
+    [Header("Визуал блипов")]
     [SerializeField] private Color blipColor = new Color(0.2f, 1f, 0.2f, 1f);
     [SerializeField] private float shipScale = 1f;
     [SerializeField] private float mineScale = 0.45f;
 
-    [Header("���")]
+    [Header("Шум")]
     [SerializeField] private int noiseBlipCount = 12;
     [SerializeField] private float noiseUpdateInterval = 2f;
     [SerializeField] private float noiseMinDistNormalized = 0.85f;
@@ -37,10 +38,37 @@ public class RadarSystem : MonoBehaviour
     [SerializeField] private float noiseScale = 0.35f;
     [SerializeField] private float noiseMaxAlpha = 0.35f;
 
-    private struct RadarContact
+    [Header("Трейлы")]
+    [SerializeField] private int trailLength = 4;
+    [SerializeField] private float trailAlphaStep = 0.25f;
+
+    [Header("Тултип")]
+    [SerializeField] private TextMeshProUGUI tooltipText;
+    [SerializeField] private float tooltipUpdateInterval = 0.15f;
+
+    [Header("Pin (Casual)")]
+    [SerializeField] private float pinDwellSeconds = 0.5f;
+
+    private RadarContact _hoveredContact;
+    private float _hoverTimer;
+
+    [Header("Отладка")]
+    [Tooltip("Если включено — все блипы видны постоянно, без развёртки. Для проверки поворота.")]
+    [SerializeField] private bool persistentBlips = false;
+    [Tooltip("Логировать курс и позицию подлодки раз в секунду.")]
+    [SerializeField] private bool debugLogHeading = false;
+
+    private Camera _canvasCamera;
+
+    private class RadarContact
     {
+        public int Id;
         public Vector3 WorldPos;
+        public Vector3 PrevWorldPos;
         public bool IsMine;
+        public float SpeedKnots;
+        public float CourseDegrees;
+        public readonly List<Vector3> Trail = new();
     }
 
     private struct NoiseBlip
@@ -56,6 +84,7 @@ public class RadarSystem : MonoBehaviour
     private float _sweepAngle;
     private float _contactsTimer;
     private float _noiseTimer;
+    private float _debugTimer;
 
     private void Awake()
     {
@@ -64,7 +93,7 @@ public class RadarSystem : MonoBehaviour
 
         if (radarArea == null || blipPrefab == null)
         {
-            Debug.LogError("[RadarSystem] �� ��������� radarArea ��� blipPrefab!");
+            Debug.LogError("[RadarSystem] Не назначены radarArea или blipPrefab!");
             enabled = false;
             return;
         }
@@ -98,27 +127,74 @@ public class RadarSystem : MonoBehaviour
         }
 
         RenderBlips();
+
+        if (debugLogHeading)
+        {
+            _debugTimer += Time.deltaTime;
+            if (_debugTimer >= 1f)
+            {
+                _debugTimer = 0f;
+                var sub = SubmarineController.Instance;
+                if (sub != null)
+                {
+                    Debug.Log($"[Radar] Heading: {sub.HeadingDegrees:F1}°, " +
+                              $"Depth: {sub.DepthMeters:F1}м, Pos: {sub.transform.position}");
+                }
+            }
+        }
     }
 
     private void RefreshContacts()
     {
-        _contacts.Clear();
+        // Обновляем существующие контакты по Id, добавляем новые, удаляем пропавшие
+        var activeIds = new HashSet<int>();
+
         if (ConvoySpawner.Instance != null)
         {
             foreach (var ship in ConvoySpawner.Instance.AllShips)
             {
                 if (!ship.IsActive) continue;
-                _contacts.Add(new RadarContact { WorldPos = ship.WorldPosition, IsMine = false });
+                activeIds.Add(ship.Id);
+
+                var c = _contacts.Find(x => x.Id == ship.Id && !x.IsMine);
+                if (c == null)
+                {
+                    c = new RadarContact { Id = ship.Id, IsMine = false };
+                    _contacts.Add(c);
+                }
+                c.PrevWorldPos = c.WorldPos;
+                c.WorldPos = ship.WorldPosition;
+                c.SpeedKnots = ship.SpeedKnots;
+                c.CourseDegrees = ship.CourseDegrees;
+
+                // История
+                if (c.Trail.Count == 0 || Vector3.Distance(c.Trail[c.Trail.Count - 1], c.WorldPos) > 5f)
+                {
+                    c.Trail.Add(c.WorldPos);
+                    if (c.Trail.Count > trailLength) c.Trail.RemoveAt(0);
+                }
             }
         }
+
         if (MineField.Instance != null)
         {
+            int mineIdx = 0;
             foreach (var mine in MineField.Instance.Mines)
             {
                 if (mine.Triggered) continue;
-                _contacts.Add(new RadarContact { WorldPos = mine.Position, IsMine = true });
+                int id = -1000 - mineIdx++;
+                activeIds.Add(id);
+
+                var c = _contacts.Find(x => x.Id == id && x.IsMine);
+                if (c == null)
+                {
+                    c = new RadarContact { Id = id, IsMine = true, WorldPos = mine.Position, PrevWorldPos = mine.Position };
+                    _contacts.Add(c);
+                }
             }
         }
+
+        _contacts.RemoveAll(c => !activeIds.Contains(c.Id));
     }
 
     private void RefreshNoise()
@@ -139,48 +215,74 @@ public class RadarSystem : MonoBehaviour
         var sub = SubmarineController.Instance;
         if (sub == null) return;
 
-        float range = sub.DepthMeters <= surfaceDepthThreshold
-            ? surfaceRangeMeters : underwaterRangeMeters;
+        float range = sub.DepthMeters <= surfaceDepthThreshold ? surfaceRangeMeters : underwaterRangeMeters;
         float radiusPixels = radarArea.rect.width * 0.5f - edgePaddingPixels;
         Vector3 subPos = sub.transform.position;
         float subHeading = sub.HeadingDegrees;
 
         int idx = 0;
+        RadarContact hovered = null;
+        Vector2 mouseLocal = Vector2.zero;
+
+        // Если курсор захвачен — используем центр экрана (прицел)
+        Vector2 screenPoint = CursorManager.Instance != null && CursorManager.Instance.IsCaptured
+            ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
+            : (Vector2)Input.mousePosition;
+
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            radarArea, screenPoint, GetCanvasCamera(), out mouseLocal);
 
         foreach (var c in _contacts)
         {
+            // Трейлы (старые позиции — тусклее)
+            for (int t = 0; t < c.Trail.Count - 1; t++)
+            {
+                if (idx >= _pool.Count) break;
+                if (!TryGetBlipData(c.Trail[t], subPos, subHeading, range, radiusPixels,
+                    out Vector2 tPos, out float tAngle, out _)) continue;
+
+                float age = (c.Trail.Count - 1 - t) / (float)c.Trail.Count;
+                float trailAlpha = TailAlpha(tAngle) * (1f - age) * trailAlphaStep;
+                if (trailAlpha <= 0.01f) continue;
+
+                _pool[idx].Show(tPos, blipColor, 0f, (c.IsMine ? mineScale : shipScale) * 0.7f, trailAlpha);
+                idx++;
+            }
+
+            // Текущий блип
             if (idx >= _pool.Count) break;
             if (!TryGetBlipData(c.WorldPos, subPos, subHeading, range, radiusPixels,
-                out Vector2 uiPos, out float relAngle, out float _)) continue;
+                out Vector2 uiPos, out float relAngle, out _)) continue;
 
             float alpha = TailAlpha(relAngle);
             if (alpha <= 0.01f) continue;
 
-            float scale = c.IsMine ? mineScale : shipScale;
-            _pool[idx].Show(uiPos, blipColor, 0f, scale, alpha);
-            idx++;
-        }
+            _pool[idx].Show(uiPos, blipColor, 0f, c.IsMine ? mineScale : shipScale, alpha);
 
-        foreach (var n in _noiseBlips)
-        {
-            if (idx >= _pool.Count) break;
-            float alpha = TailAlpha(n.AngleDeg) * noiseMaxAlpha;
-            if (alpha <= 0.01f) continue;
+            // Проверка наведения (расстояние до мыши < 20 px)
+            if (!c.IsMine && Vector2.Distance(mouseLocal, uiPos) < 20f)
+                hovered = c;
 
-            float rad = n.AngleDeg * Mathf.Deg2Rad;
-            Vector2 uiPos = new Vector2(
-                Mathf.Sin(rad) * n.NormalizedDist * radiusPixels,
-                Mathf.Cos(rad) * n.NormalizedDist * radiusPixels);
-
-            _pool[idx].Show(uiPos, blipColor, 0f, noiseScale, alpha);
             idx++;
         }
 
         for (int i = idx; i < _pool.Count; i++) _pool[i].Hide();
+
+        UpdateTooltip(hovered);
     }
 
+    private Camera GetCanvasCamera()
+    {
+        if (_canvasCamera != null) return _canvasCamera;
+        var canvas = radarArea.GetComponentInParent<Canvas>();
+        if (canvas == null) return null;
+        if (canvas.renderMode == RenderMode.ScreenSpaceOverlay) return null;
+        _canvasCamera = canvas.worldCamera;
+        return _canvasCamera;
+    }
     private float TailAlpha(float contactAngleDeg)
     {
+        if (persistentBlips) return 1f;
         float diff = ((_sweepAngle - contactAngleDeg) % 360f + 360f) % 360f;
         if (diff >= tailAngleDeg) return 0f;
         return 1f - diff / tailAngleDeg;
@@ -206,5 +308,44 @@ public class RadarSystem : MonoBehaviour
             Mathf.Sin(relRad) * normalizedDistance * radiusPixels,
             Mathf.Cos(relRad) * normalizedDistance * radiusPixels);
         return true;
+    }
+
+    private void UpdateTooltip(RadarContact hovered)
+    {
+        if (tooltipText == null) return;
+
+        // Сброс таймера, если наведение сменилось
+        if (hovered != _hoveredContact)
+        {
+            _hoveredContact = hovered;
+            _hoverTimer = 0f;
+        }
+
+        if (hovered == null || hovered.IsMine)
+        {
+            tooltipText.text = string.Empty;
+            return;
+        }
+
+        if (GameDifficulty.Mode == DifficultyMode.Casual)
+        {
+            tooltipText.text =
+                $"ID: {hovered.Id}\n" +
+                $"Скорость: {hovered.SpeedKnots:F1} уз\n" +
+                $"Курс: {hovered.CourseDegrees:F0}°";
+
+            // Dwell → пин
+            _hoverTimer += Time.deltaTime;
+            if (_hoverTimer >= pinDwellSeconds && MapView.Instance != null)
+            {
+                MapView.Instance.AddPinForShip(hovered.Id, hovered.WorldPos);
+                _hoverTimer = 0f;
+            }
+        }
+        else
+        {
+            // Expert: только ID, никакой телеметрии
+            tooltipText.text = $"Контакт #{hovered.Id}";
+        }
     }
 }

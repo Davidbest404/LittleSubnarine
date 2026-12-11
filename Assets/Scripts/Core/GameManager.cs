@@ -18,4 +18,10 @@ public class GameManager : MonoBehaviour
     {
         Debug.Log("[GameManager] Игра запущена.");
     }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.F1)) GameDifficulty.SetMode(DifficultyMode.Casual);
+        if (Input.GetKeyDown(KeyCode.F2)) GameDifficulty.SetMode(DifficultyMode.Expert);
+    }
 }
