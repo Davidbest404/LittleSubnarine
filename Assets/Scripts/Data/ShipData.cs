@@ -14,6 +14,7 @@ public class ShipData
     public bool IsSunk;
     public bool Departed;
     public bool ScoreProcessed;
+    public Vector3 Destination => _destination;
 
     public ShipDocument Document;
     public bool FollowsRoute;

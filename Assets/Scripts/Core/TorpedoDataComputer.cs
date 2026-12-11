@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 public class TorpedoDataComputer : MonoBehaviour
 {
@@ -9,15 +10,12 @@ public class TorpedoDataComputer : MonoBehaviour
     [SerializeField] private TorpedoKnob courseKnob;
 
     [Header("Выход")]
-    [SerializeField] private GaugeNeedle gyroNeedle;      // шкала гироустановщика
-    [SerializeField] private Transform tubeMuzzle;         // точка вылета (нос трубы)
+    [SerializeField] private GaugeNeedle gyroNeedle;
+    [SerializeField] private Transform tubeMuzzle;
 
     [Header("Параметры")]
     [SerializeField] private float torpedoSpeedKnots = 40f;
     [SerializeField] private float updateInterval = 0.2f;
-
-    [Header("Торпеда")]
-    [SerializeField] private Torpedo torpedoPrefab;
 
     [Header("Допуск (Casual)")]
     [SerializeField] private float tolBearingDeg = 15f;
@@ -26,7 +24,10 @@ public class TorpedoDataComputer : MonoBehaviour
     [SerializeField] private float tolCourseDeg = 25f;
 
     [Header("Индикатор")]
-    [SerializeField] private UnityEngine.UI.Graphic solutionLight; // Image/TMP, цветом показываем
+    [SerializeField] private Graphic solutionLight;
+
+    [Header("Торпеда")]
+    [SerializeField] private Torpedo torpedoPrefab;
 
     public float GyroAngle { get; private set; }
     public float TimeToImpact { get; private set; }
@@ -44,15 +45,16 @@ public class TorpedoDataComputer : MonoBehaviour
             Recalculate();
         }
 
-        if (gyroNeedle != null)
-            gyroNeedle.SetValue(GyroAngle);
+        if (gyroNeedle != null) gyroNeedle.SetValue(GyroAngle);
     }
 
     private void Recalculate()
     {
         HasSolution = false;
         IsSolutionValid = false;
-        if (bearingKnob == null || rangeKnob == null || speedKnob == null || courseKnob == null) return;
+
+        if (bearingKnob == null || rangeKnob == null ||
+            speedKnob == null || courseKnob == null) return;
 
         var sub = SubmarineController.Instance;
         if (sub == null) return;
@@ -76,7 +78,6 @@ public class TorpedoDataComputer : MonoBehaviour
             HasSolution = true;
         }
 
-        // Проверка допуска — только в Casual и только если это не мина
         if (GameDifficulty.Mode == DifficultyMode.Casual && ConvoySpawner.Instance != null)
         {
             foreach (var ship in ConvoySpawner.Instance.AllShips)
@@ -98,11 +99,6 @@ public class TorpedoDataComputer : MonoBehaviour
                 if (ok) { IsSolutionValid = true; break; }
             }
         }
-        else if (GameDifficulty.Mode == DifficultyMode.Expert)
-        {
-            // В эксперте никакой помощи — игрок сам
-            IsSolutionValid = false;
-        }
 
         UpdateSolutionLight();
     }
@@ -115,7 +111,6 @@ public class TorpedoDataComputer : MonoBehaviour
             : new Color(0.4f, 0.1f, 0.1f, 0.6f);
     }
 
-    /// <summary>Классический торпедный треугольник.</summary>
     public static bool TryComputeSolution(
         Vector3 subPos, float subHeadingDeg,
         Vector3 targetPos, float targetCourseDeg, float targetSpeedKnots,
@@ -125,8 +120,7 @@ public class TorpedoDataComputer : MonoBehaviour
         float Vt = targetSpeedKnots * 0.514444f;
         float Vtorp = torpedoSpeedKnots * 0.514444f;
 
-        Vector3 P = targetPos - subPos;
-        P.y = 0f;
+        Vector3 P = targetPos - subPos; P.y = 0f;
         float D = P.magnitude;
         if (D < 10f) { gyroAngleDeg = 0; timeToImpact = 0; return false; }
 
@@ -153,23 +147,42 @@ public class TorpedoDataComputer : MonoBehaviour
 
     public void Fire()
     {
-        if (!HasSolution || torpedoPrefab == null || tubeMuzzle == null) return;
+        Debug.Log("[TDC] Fire() вызван");
 
+        if (torpedoPrefab == null)
+        {
+            Debug.LogError("[TDC] torpedoPrefab = null! Не назначен в инспекторе.");
+            return;
+        }
+        if (tubeMuzzle == null)
+        {
+            Debug.LogError("[TDC] tubeMuzzle = null! Не назначен в инспекторе.");
+            return;
+        }
+        if (!HasSolution)
+        {
+            Debug.LogError($"[TDC] HasSolution = false! Проверь кнобы:\n" +
+                $"  Bearing: {(bearingKnob != null ? bearingKnob.Value.ToString("F0") : "NULL")}\n" +
+                $"  Range:   {(rangeKnob != null ? rangeKnob.Value.ToString("F0") : "NULL")}\n" +
+                $"  Speed:   {(speedKnob != null ? speedKnob.Value.ToString("F1") : "NULL")}\n" +
+                $"  Course:  {(courseKnob != null ? courseKnob.Value.ToString("F0") : "NULL")}\n" +
+                $"  Дистанция должна быть > 10 м, иначе решения нет.");
+            return;
+        }
         if (TorpedoStorage.Instance != null && !TorpedoStorage.Instance.TryConsume())
         {
-            Debug.Log("[TDC] Торпед не осталось!");
+            Debug.LogError("[TDC] TorpedoStorage пуст — торпед не осталось!");
             return;
         }
 
-        // Труба смотрит вперёд — торпеда стартует по курсу лодки
+        float hdg = SubmarineController.Instance.HeadingDegrees;
         Vector3 launchDir = new Vector3(
-            Mathf.Sin(SubmarineController.Instance.HeadingDegrees * Mathf.Deg2Rad),
-            0f,
-            Mathf.Cos(SubmarineController.Instance.HeadingDegrees * Mathf.Deg2Rad));
+            Mathf.Sin(hdg * Mathf.Deg2Rad), 0f, Mathf.Cos(hdg * Mathf.Deg2Rad));
 
         var torp = Instantiate(torpedoPrefab, tubeMuzzle.position, Quaternion.LookRotation(launchDir));
         torp.Launch(launchDir, GyroAngle);
 
-        Debug.Log($"[TDC] Залп! Гиро {GyroAngle:F1}°, TTI ~{TimeToImpact:F0} сек.");
+        Debug.Log($"[TDC] Залп! Гиро {GyroAngle:F1}°, TTI ~{TimeToImpact:F0} сек, " +
+                  $"позиция {tubeMuzzle.position}");
     }
 }

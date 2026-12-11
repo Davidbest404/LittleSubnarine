@@ -11,11 +11,4 @@ public static class GameDifficulty
         Mode = mode;
         Debug.Log($"[Difficulty] Режим: {mode}");
     }
-
-    // Временные хоткеи для теста. В финале — через меню.
-    [RuntimeInitializeOnLoadMethod]
-    private static void Init()
-    {
-        Application.quitting += () => { };
-    }
 }

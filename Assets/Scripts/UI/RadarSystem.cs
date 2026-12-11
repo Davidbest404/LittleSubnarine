@@ -174,6 +174,20 @@ public class RadarSystem : MonoBehaviour
                     if (c.Trail.Count > trailLength) c.Trail.RemoveAt(0);
                 }
             }
+
+            foreach (var torp in Torpedo.Active)
+            {
+                if (torp == null) continue;
+                _contacts.Add(new RadarContact
+                {
+                    Id = -torp.GetInstanceID(),
+                    WorldPos = torp.transform.position,
+                    PrevWorldPos = torp.transform.position,
+                    IsMine = false,
+                    SpeedKnots = 40f,
+                    CourseDegrees = torp.transform.eulerAngles.y
+                });
+            }
         }
 
         if (MineField.Instance != null)
@@ -314,7 +328,6 @@ public class RadarSystem : MonoBehaviour
     {
         if (tooltipText == null) return;
 
-        // Сброс таймера, если наведение сменилось
         if (hovered != _hoveredContact)
         {
             _hoveredContact = hovered;
@@ -329,23 +342,37 @@ public class RadarSystem : MonoBehaviour
 
         if (GameDifficulty.Mode == DifficultyMode.Casual)
         {
+            var sub = SubmarineController.Instance;
+            float bearing = 0f;
+            float range = 0f;
+
+            if (sub != null)
+            {
+                Vector3 delta = hovered.WorldPos - sub.transform.position;
+                delta.y = 0f;
+                range = delta.magnitude;
+                float worldBearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                bearing = Mathf.DeltaAngle(sub.HeadingDegrees, worldBearing);
+            }
+
             tooltipText.text =
                 $"ID: {hovered.Id}\n" +
+                $"Пеленг: {bearing:F0}°\n" +
+                $"Дистанция: {range:F0} м\n" +
                 $"Скорость: {hovered.SpeedKnots:F1} уз\n" +
                 $"Курс: {hovered.CourseDegrees:F0}°";
-
-            // Dwell → пин
-            _hoverTimer += Time.deltaTime;
-            if (_hoverTimer >= pinDwellSeconds && MapView.Instance != null)
-            {
-                MapView.Instance.AddPinForShip(hovered.Id, hovered.WorldPos);
-                _hoverTimer = 0f;
-            }
         }
         else
         {
-            // Expert: только ID, никакой телеметрии
             tooltipText.text = $"Контакт #{hovered.Id}";
+        }
+
+        // Dwell → пин (на любой сложности)
+        _hoverTimer += Time.deltaTime;
+        if (_hoverTimer >= pinDwellSeconds)
+        {
+            _hoverTimer = 0f;  // сбрасываем ДО вызова
+            MapView.Instance?.AddPinForShip(hovered.Id, hovered.WorldPos);
         }
     }
 }
