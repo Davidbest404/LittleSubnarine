@@ -1378,6 +1378,7 @@ MonoBehaviour:
   playerMarker: {fileID: 461699302}
   pinPrefab: {fileID: 4733002985692163963, guid: 46cccd4aaf0f9874aaf3c0bef72e98fa, type: 3}
   textureSize: 512
+  snapRadiusPixels: 30
 --- !u!4 &474750299
 Transform:
   m_ObjectHideFlags: 0
@@ -1510,6 +1511,7 @@ MonoBehaviour:
   trailAlphaStep: 0.25
   tooltipText: {fileID: 1202975802}
   tooltipUpdateInterval: 0.15
+  pinDwellSeconds: 0.5
   persistentBlips: 1
   debugLogHeading: 1
 --- !u!4 &517139698
@@ -1652,8 +1654,8 @@ MonoBehaviour:
   m_fontSizeMin: 0.001
   m_fontSizeMax: 72
   m_fontStyle: 0
-  m_HorizontalAlignment: 1
-  m_VerticalAlignment: 256
+  m_HorizontalAlignment: 32
+  m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_characterHorizontalScale: 1
@@ -3921,8 +3923,8 @@ MonoBehaviour:
   m_fontSizeMin: 0.001
   m_fontSizeMax: 72
   m_fontStyle: 0
-  m_HorizontalAlignment: 1
-  m_VerticalAlignment: 256
+  m_HorizontalAlignment: 32
+  m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_characterHorizontalScale: 1
