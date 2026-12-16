@@ -49,6 +49,10 @@ public class RadarSystem : MonoBehaviour
     [Header("Pin (Casual)")]
     [SerializeField] private float pinDwellSeconds = 0.5f;
 
+    public static event System.Action<int, bool> OnContactSwept; // (Id, IsMine)
+
+    private float _prevSweepAngle;
+
     private RadarContact _hoveredContact;
     private float _hoverTimer;
 
@@ -108,9 +112,13 @@ public class RadarSystem : MonoBehaviour
 
     private void Update()
     {
+        _prevSweepAngle = _sweepAngle;
         _sweepAngle = (_sweepAngle + sweepSpeedDegPerSec * Time.deltaTime) % 360f;
         if (sweepNeedle != null)
             sweepNeedle.localRotation = Quaternion.Euler(0f, 0f, -_sweepAngle);
+
+        // Проверяем, прошла ли развёртка через контакты
+        SweepContacts();
 
         _contactsTimer -= Time.deltaTime;
         if (_contactsTimer <= 0f)
@@ -144,6 +152,42 @@ public class RadarSystem : MonoBehaviour
         }
     }
 
+    private void SweepContacts()
+    {
+        if (persistentBlips) return; // в отладке не пикаем
+        if (OnContactSwept == null) return;
+
+        float sweepDelta = Mathf.DeltaAngle(_prevSweepAngle, _sweepAngle);
+        if (sweepDelta <= 0f) return; // защита от wrap
+
+        var sub = SubmarineController.Instance;
+        if (sub == null) return;
+
+        foreach (var c in _contacts)
+        {
+            float relAngle = GetContactAngle(c, sub);
+            if (relAngle < 0f) continue; // контакт за пределами радара
+
+            float contactDelta = Mathf.DeltaAngle(_prevSweepAngle, relAngle);
+            if (contactDelta >= 0f && contactDelta <= sweepDelta)
+                OnContactSwept.Invoke(c.Id, c.IsMine);
+        }
+    }
+
+    private float GetContactAngle(RadarContact c, SubmarineController sub)
+    {
+        Vector3 delta = c.WorldPos - sub.transform.position;
+        delta.y = 0f;
+        float dist = delta.magnitude;
+        float range = sub.DepthMeters <= surfaceDepthThreshold
+            ? surfaceRangeMeters : underwaterRangeMeters;
+        if (dist > range || dist < 0.01f) return -1f;
+
+        float worldBearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+        float rel = Mathf.DeltaAngle(sub.HeadingDegrees, worldBearing);
+        return ((rel % 360f) + 360f) % 360f;
+    }
+
     private void RefreshContacts()
     {
         // Обновляем существующие контакты по Id, добавляем новые, удаляем пропавшие
@@ -173,20 +217,6 @@ public class RadarSystem : MonoBehaviour
                     c.Trail.Add(c.WorldPos);
                     if (c.Trail.Count > trailLength) c.Trail.RemoveAt(0);
                 }
-            }
-
-            foreach (var torp in Torpedo.Active)
-            {
-                if (torp == null) continue;
-                _contacts.Add(new RadarContact
-                {
-                    Id = -torp.GetInstanceID(),
-                    WorldPos = torp.transform.position,
-                    PrevWorldPos = torp.transform.position,
-                    IsMine = false,
-                    SpeedKnots = 40f,
-                    CourseDegrees = torp.transform.eulerAngles.y
-                });
             }
         }
 
